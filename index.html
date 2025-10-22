@@ -1,0 +1,164 @@
+<meta content='text/html; charset=UTF-8' http-equiv='Content-Type'/>
+
+<section id="icoConverter" style="
+  max-width:420px;
+  margin:40px auto;
+  padding:24px;
+  border-radius:16px;
+  background:linear-gradient(180deg,#ffffff 0%,#f9f9f9 100%);
+  box-shadow:0 4px 18px rgba(0,0,0,0.08);
+  font-family:'Segoe UI',sans-serif;
+  text-align:center;
+">
+
+<div style="display:flex; justify-content:space-between;gap:10px;">
+<label style="display:inline-block;width:100%;background:#eef3ff;padding:10px 16px;border-radius:8px;cursor:pointer;color:#2a4bd6;font-weight:600;transition:.2s;">
+    Resim Seç
+    <input type="file" id="fileInput" accept="image/*" style="display:none;">
+  </label>
+
+  <div style="">
+    <select id="sizeSelect" style="padding:10px 10px;border-radius:6px;border:1px solid #ccc;font-size:14px;">
+      <option value="16">16×16</option>
+      <option value="32" selected>32×32</option>
+      <option value="64">64×64</option>
+      <option value="128">128×128</option>
+      <option value="256">256×256</option>
+      <option value="keep">Orijinal Boyutu Koru</option>
+    </select>
+  </div>
+</div>
+
+  <button id="convertBtn" style="width:100%;
+    margin-top:18px;
+    background:#2a4bd6;
+    color:white;
+    border:none;
+    padding:10px 18px;
+    border-radius:8px;
+    cursor:pointer;
+    font-weight:600;
+    transition:background .3s;
+  " onmouseover="this.style.background='#1c3ab8'" onmouseout="this.style.background='#2a4bd6'">
+    ICO Oluştur
+  </button>
+
+  <div id="progressBox" style="margin-top:22px;display:none;text-align:left;">
+    <div style="background:#eaeaea;height:10px;border-radius:6px;overflow:hidden;">
+      <div id="progressBar" style="height:10px;width:0%;background:linear-gradient(90deg,#4caf50,#8bc34a);border-radius:6px;transition:width .3s ease;"></div>
+    </div>
+    <div id="progressText" style="margin-top:6px;font-size:14px;color:#444;text-align:center;">0%</div>
+  </div>
+
+  <div id="downloadArea" style="margin-top:24px;"></div>
+
+  <script>
+  const fileInput = document.getElementById('fileInput');
+  const convertBtn = document.getElementById('convertBtn');
+  const progressBox = document.getElementById('progressBox');
+  const progressBar = document.getElementById('progressBar');
+  const progressText = document.getElementById('progressText');
+  const downloadArea = document.getElementById('downloadArea');
+  const sizeSelect = document.getElementById('sizeSelect');
+  let image = null, file = null;
+
+  fileInput.addEventListener('change', async e => {
+    file = e.target.files[0];
+    if (!file) return;
+    image = await loadImage(file);
+    progressText.textContent = "Yüklendi ✓";
+    progressText.style.color = "#2a4bd6";
+  });
+
+  function loadImage(file) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  convertBtn.addEventListener('click', async () => {
+    if (!image) return alert("Önce bir resim yükleyin.");
+    const selected = sizeSelect.value;
+    const size = (selected === 'keep') ? 'keep' : parseInt(selected);
+
+    progressBox.style.display = "block";
+    updateProgress(0);
+
+    const canvas = document.createElement('canvas');
+    const w = (size === 'keep') ? image.naturalWidth : size;
+    const h = (size === 'keep') ? image.naturalHeight : size;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0, w, h);
+    updateProgress(60);
+
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const icoBlob = buildICO([{ width: w, height: h, bytes }]);
+    updateProgress(90);
+
+    const url = URL.createObjectURL(icoBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (file?.name || "icon").replace(/\.[^/.]+$/, "") + ".ico";
+    a.textContent = "⬇️ İndir (.ico)";
+    a.style.display = "inline-block";
+    a.style.marginTop = "12px";
+    a.style.background = "#28a745";
+    a.style.color = "white";
+    a.style.padding = "10px 18px";
+    a.style.borderRadius = "8px";
+    a.style.textDecoration = "none";
+    a.style.fontWeight = "600";
+    a.style.transition = ".2s";
+    a.onmouseover = () => a.style.background = "#1f8b39";
+    a.onmouseout = () => a.style.background = "#28a745";
+
+    downloadArea.innerHTML = "";
+    downloadArea.appendChild(a);
+    updateProgress(100);
+  });
+
+  function updateProgress(val) {
+    progressBar.style.width = val + "%";
+    progressText.textContent = Math.round(val) + "%";
+  }
+
+  function buildICO(pngs) {
+    const count = pngs.length;
+    const headerSize = 6 + 16 * count;
+    const totalSize = headerSize + pngs.reduce((s, i) => s + i.bytes.length, 0);
+    const buffer = new ArrayBuffer(totalSize);
+    const dv = new DataView(buffer);
+    let off = 0;
+    dv.setUint16(off, 0, true); off += 2;
+    dv.setUint16(off, 1, true); off += 2;
+    dv.setUint16(off, count, true); off += 2;
+    let entryOff = 6, dataOff = headerSize;
+    for (let i = 0; i < count; i++) {
+      const img = pngs[i];
+      dv.setUint8(entryOff + 0, img.width >= 256 ? 0 : img.width);
+      dv.setUint8(entryOff + 1, img.height >= 256 ? 0 : img.height);
+      dv.setUint8(entryOff + 2, 0);
+      dv.setUint8(entryOff + 3, 0);
+      dv.setUint16(entryOff + 4, 1, true);
+      dv.setUint16(entryOff + 6, 32, true);
+      dv.setUint32(entryOff + 8, img.bytes.length, true);
+      dv.setUint32(entryOff + 12, dataOff, true);
+      entryOff += 16;
+      dataOff += img.bytes.length;
+    }
+    const out = new Uint8Array(buffer);
+    let pos = headerSize;
+    for (const img of pngs) {
+      out.set(img.bytes, pos);
+      pos += img.bytes.length;
+    }
+    return new Blob([out], { type: "image/x-icon" });
+  }
+  </script>
+</section>
